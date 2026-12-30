@@ -273,6 +273,13 @@ function canonForKey(key, text) {
       for (const k of Object.keys(j)) if (Array.isArray(j[k]) && j[k].length && j[k][0] && 'timestamp' in j[k][0] && 'action' in j[k][0]) j[k] = sortTies(j[k]);
       return head + '\n' + JSON.stringify(j);
     }
+    if (/\/api\/pdf\/registration /.test(key)) {
+      // 2026-12-30: the heading reads "All Events" instead of the event name, and
+      // the event codes are numbered per gender. Everything else on the list
+      // must match: drop the heading's event name and the code digits only.
+      return head + '\n' + body.replace(/^.*?(\S+\s+Registration List \(by )/m, '$1')
+        .replace(/\b(DM|AE|M)\d*(?=\s*(?:,|$))/gm, '$1').replace(/[ \t]+/g, ' ');
+    }
     if (/\/api\/pdf\/td-report/.test(key)) {
       // officials / judges that tie completely on (event_date, created_at, role)
       // are listed per event instead of per insertion: sort the items of each line
@@ -481,7 +488,7 @@ async function main() {
     // ONLY as exactly that difference (asserted below); the aerials chart is not
     // tolerated at all and must stay byte-identical.
     const DD_KEY = 'GET /api/jump-dds';
-    const TOLERATED = k => k === DD_KEY || /\/api\/audit(\?|\/filters)|\/api\/admin\/dashboard|\/api\/pdf\/td-report|\/api\/version/.test(k);
+    const TOLERATED = k => k === DD_KEY || /\/api\/audit(\?|\/filters)|\/api\/admin\/dashboard|\/api\/pdf\/td-report|\/api\/pdf\/registration |\/api\/version/.test(k);
     const hard = rawDiffs.filter(d => !TOLERATED(d.key));
     c.deepEq(hard.map(d => d.key), [], `A: every endpoint outside the recorded (c) classes is byte-identical (${rawDiffs.length} raw diff(s), ${hard.length} outside those classes)` + (hard.length ? '\n      ' + hard.slice(0, 8).map(d => `${d.key} @${d.line}\n        - ${d.before}\n        + ${d.after}`).join('\n      ') : ''));
     const tolerated = rawDiffs.filter(d => TOLERATED(d.key) && !/\/api\/version/.test(d.key));

@@ -1507,24 +1507,19 @@ router.post('/registration', requireAuth, async (req, res) => {
       }
     }
 
-    // Build event abbreviation map: M for mogul, DM for dual_mogul
+    // Event codes: M1 / DM1 / AE1 is the first competition of that discipline for
+    // EACH gender, M2 the second, and so on (David, 2026-12-30). Same order as
+    // the import codes: event_date, then created_at.
     const meetEvents = await queryAll(
-      'SELECT id, discipline FROM events WHERE meet_id=?', [meet.id]
+      'SELECT id, discipline, gender FROM events WHERE meet_id=? ORDER BY event_date, created_at', [meet.id]
     );
-    const discCounts = {};
+    const eventAbbrMap = {};
+    const abbrCounts = {};
     for (const ev of meetEvents) {
       const abbr = ev.discipline === 'dual_mogul' ? 'DM' : ev.discipline === 'aerials' ? 'AE' : 'M';
-      if (!discCounts[abbr]) discCounts[abbr] = [];
-      discCounts[abbr].push(ev.id);
-    }
-    // Assign numbers only when count > 1
-    const eventAbbrMap = {};
-    for (const [abbr, ids] of Object.entries(discCounts)) {
-      if (ids.length === 1) {
-        eventAbbrMap[ids[0]] = abbr;
-      } else {
-        ids.forEach((id, i) => { eventAbbrMap[id] = `${abbr}${i + 1}`; });
-      }
+      const key = `${abbr}|${(ev.gender || '').charAt(0).toUpperCase()}`;
+      abbrCounts[key] = (abbrCounts[key] || 0) + 1;
+      eventAbbrMap[ev.id] = `${abbr}${abbrCounts[key]}`;
     }
 
     // Collect per-athlete event abbreviations
@@ -1558,7 +1553,8 @@ router.post('/registration', requireAuth, async (req, res) => {
 
     const doc = new PDFDocument({ size: 'LETTER', margins: { top: 36, bottom: 36, left: 36, right: 36 } });
     streamPdf(res, doc, safeFilename(event, 'registration'));
-    pdfHeader(doc, meet, event, `Registration List (by ${sortBy === 'bib' ? 'Bib' : 'Name'})`);
+    // The list covers the whole meet, so the heading does not name one event
+    pdfHeader(doc, meet, { name: 'All Events' }, `Registration List (by ${sortBy === 'bib' ? 'Bib' : 'Name'})`);
 
     doc.fontSize(8).fillColor('#666').text(`${sorted.length} athletes registered`, { align: 'center' });
     doc.fillColor('#000').moveDown(0.3);

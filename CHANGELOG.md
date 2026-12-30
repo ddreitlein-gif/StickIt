@@ -104,6 +104,16 @@ Files modified: `server/scripts/venue_cards/build_venue_docs.js`,
 `harness/tests/v2805.test.js` (new), version files, `server/public/` build assets, guide + venue
 PDFs.
 
+**2026-12-30 — Registration Listing PDF, heading and event codes (no version change).** Two
+changes to the `POST /api/pdf/registration` route in `server/routes/pdf.js` (David, 2026-12-30):
+the heading reads "All Events" in place of the name of the event the list was opened from, and the
+event codes are numbered for each gender, so M1 / DM1 is the first moguls / duals competition for
+men and for women and M2 / DM2 the second (order: `event_date`, then `created_at`; a meet with one
+competition prints M1, not M). Only this report is affected; no other route, no client, database,
+sync, scoring or venue change. The version was left at v2.8.05 on purpose, with no tag and no
+GitHub Release, so that venue servers are not offered an update before the January 2 competition.
+Harness: new `v2805b`; the `v2701` comparison with v2.7.00 expects these two differences only.
+
 ---
 
 ## v2.8.04 Feature Notes
