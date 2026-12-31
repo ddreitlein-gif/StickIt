@@ -273,6 +273,14 @@ function canonForKey(key, text) {
       for (const k of Object.keys(j)) if (Array.isArray(j[k]) && j[k].length && j[k][0] && 'timestamp' in j[k][0] && 'action' in j[k][0]) j[k] = sortTies(j[k]);
       return head + '\n' + JSON.stringify(j);
     }
+    if (/\/api\/pdf\/(run-order|start-list) /.test(key)) {
+      // 2026-12-30: this report uses the width of the page, so names no longer wrap
+      // and clubs are longer. The headings and every order / bib / group must match;
+      // names, clubs and layout are checked in v2805c.
+      const flat = body.replace(/\s+/g, ' ');
+      const rows = (flat.match(/\d+ (?:\d+ )?[MF](?:\d+|Sr)\b/g) || []).sort().join('|');
+      return head + '\n' + flat.split(/ (?:Ord|Bib) /)[0] + '\n' + rows;
+    }
     if (/\/api\/pdf\/registration /.test(key)) {
       // 2026-12-30: the heading reads "All Events" instead of the event name, and
       // the event codes are numbered per gender. Everything else on the list
@@ -488,7 +496,7 @@ async function main() {
     // ONLY as exactly that difference (asserted below); the aerials chart is not
     // tolerated at all and must stay byte-identical.
     const DD_KEY = 'GET /api/jump-dds';
-    const TOLERATED = k => k === DD_KEY || /\/api\/audit(\?|\/filters)|\/api\/admin\/dashboard|\/api\/pdf\/td-report|\/api\/pdf\/registration |\/api\/version/.test(k);
+    const TOLERATED = k => k === DD_KEY || /\/api\/audit(\?|\/filters)|\/api\/admin\/dashboard|\/api\/pdf\/td-report|\/api\/pdf\/(registration|run-order|start-list) |\/api\/version/.test(k);
     const hard = rawDiffs.filter(d => !TOLERATED(d.key));
     c.deepEq(hard.map(d => d.key), [], `A: every endpoint outside the recorded (c) classes is byte-identical (${rawDiffs.length} raw diff(s), ${hard.length} outside those classes)` + (hard.length ? '\n      ' + hard.slice(0, 8).map(d => `${d.key} @${d.line}\n        - ${d.before}\n        + ${d.after}`).join('\n      ') : ''));
     const tolerated = rawDiffs.filter(d => TOLERATED(d.key) && !/\/api\/version/.test(d.key));

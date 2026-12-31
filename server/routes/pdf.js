@@ -1196,7 +1196,7 @@ function generateResultsPdf(res, data) {
 }
 
 // ===========================================================================
-// POST /api/pdf/run-order — Compact 3-column Winfree-style entrants list
+// POST /api/pdf/run-order — Compact Winfree-style entrants list (1 to 3 columns)
 // ===========================================================================
 router.post('/run-order', requireAuth, async (req, res) => {
   try {
@@ -1228,38 +1228,54 @@ router.post('/run-order', requireAuth, async (req, res) => {
     pdfHeader(doc, meet, event, 'Entrants');
     drawWinfreeSubHeader(doc, meet, event, 'Entrants', sortLabel, runNumber);
 
-    // 3-column compact layout
+    // Rows that fit down the page
     const startX = doc.page.margins.left;
     const pageW = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-    const colCount = 3;
-    const colW = pageW / colCount;
     const rowH = 11;
-    const fs = 6.5;
-    const hdrFs = 6;
-
-    // Sub-columns: Ord (if not alpha), Bib, Gp, Name, Rep
-    const subCols = isAlpha ? [
-      { header: 'Bib', w: 0.12, align: 'right' },
-      { header: 'Gp', w: 0.12, align: 'left' },
-      { header: 'Name', w: 0.40, align: 'left' },
-      { header: 'Rep', w: 0.36, align: 'left' },
-    ] : [
-      { header: 'Ord', w: 0.10, align: 'right' },
-      { header: 'Bib', w: 0.10, align: 'right' },
-      { header: 'Gp', w: 0.10, align: 'left' },
-      { header: 'Name', w: 0.34, align: 'left' },
-      { header: 'Rep', w: 0.36, align: 'left' },
-    ];
-
-    // Calculate rows per page column
     const headerTopY = doc.y;
     const availH = doc.page.height - doc.page.margins.bottom - 20 - headerTopY;
     const rowsPerCol = Math.floor((availH - rowH) / rowH); // subtract header row
+
+    // Use only as many columns as the field needs (1 to 3), so a field that
+    // fits in one column gets the full width of the page (David, 2026-12-30).
+    const colCount = Math.min(3, Math.max(1, Math.ceil(sorted.length / rowsPerCol)));
+    const single = colCount === 1;
+    const colW = pageW / colCount;
+    const fs = single ? 8 : 6.5;
+    const hdrFs = single ? 7 : 6;
+    const pad = single ? 4 : 1;
+
+    // Sub-columns: Ord (if not alpha), Bib, Gp, Name, Rep
+    const subCols = isAlpha ? [
+      { header: 'Bib', w: single ? 0.08 : 0.12, align: 'right' },
+      { header: 'Gp', w: single ? 0.08 : 0.12, align: 'left' },
+      { header: 'Name', w: single ? 0.40 : 0.48, align: 'left' },
+      { header: 'Rep', w: single ? 0.44 : 0.28, align: 'left' },
+    ] : [
+      { header: 'Ord', w: single ? 0.07 : 0.10, align: 'right' },
+      { header: 'Bib', w: single ? 0.08 : 0.10, align: 'right' },
+      { header: 'Gp', w: single ? 0.08 : 0.10, align: 'left' },
+      { header: 'Name', w: single ? 0.37 : 0.44, align: 'left' },
+      { header: 'Rep', w: single ? 0.40 : 0.26, align: 'left' },
+    ];
+
+    // One line per athlete: text too wide for its cell is shortened, never wrapped.
+    // The whole-string width alone is not enough: pdfkit wraps word by word, which
+    // measures a fraction wider (no kerning across a space), so ask its own wrapper.
+    const fit = (value, width) => {
+      let t = String(value);
+      const oneLine = s => doc.widthOfString(s) <= width
+        && doc.heightOfString(s, { width, lineBreak: false }) < 1.5 * doc.currentLineHeight(true);
+      if (oneLine(t)) return t;
+      while (t && !oneLine(`${t}…`)) t = t.slice(0, -1);
+      return `${t.trimEnd()}…`;
+    };
 
     // Split athletes into pages
     const athletesPerPage = rowsPerCol * colCount;
     const totalPages = Math.ceil(sorted.length / athletesPerPage);
 
+    let lastColX = startX;
     for (let page = 0; page < totalPages; page++) {
       if (page > 0) {
         addPageWithFooter(doc);
@@ -1270,13 +1286,15 @@ router.post('/run-order', requireAuth, async (req, res) => {
       const pageStart = page * athletesPerPage;
       const pageAthletes = sorted.slice(pageStart, pageStart + athletesPerPage);
 
+      const colTopY = doc.y; // every column starts here (doc.y moves as rows are drawn)
       for (let col = 0; col < colCount; col++) {
         const colStart = col * rowsPerCol;
         const colAthletes = pageAthletes.slice(colStart, colStart + rowsPerCol);
         if (!colAthletes.length) continue;
 
         const cx = startX + col * colW;
-        let cy = doc.y;
+        let cy = colTopY;
+        lastColX = cx;
 
         // Column header
         doc.save();
@@ -1285,7 +1303,7 @@ router.post('/run-order', requireAuth, async (req, res) => {
         let sx = cx;
         for (const sc of subCols) {
           const sw = (colW - 2) * sc.w;
-          doc.text(sc.header, sx + 1, cy + 2, { width: sw - 2, align: sc.align, lineBreak: false });
+          doc.text(sc.header, sx + pad, cy + 2, { width: sw - 2 * pad, align: sc.align, lineBreak: false });
           sx += sw;
         }
         doc.restore();
@@ -1306,18 +1324,18 @@ router.post('/run-order', requireAuth, async (req, res) => {
             a.bib_number || '',
             a.gp || '',
             `${(a.last_name || '').toUpperCase()},${a.first_name || ''}`,
-            (a.club || '').substring(0, 8),
+            a.club || '',
           ] : [
             a.run_order || '',
             a.bib_number || '',
             a.gp || '',
             `${(a.last_name || '').toUpperCase()},${a.first_name || ''}`,
-            (a.club || '').substring(0, 8),
+            a.club || '',
           ];
           let sx = cx;
           vals.forEach((v, i) => {
             const sw = (colW - 2) * subCols[i].w;
-            doc.text(String(v), sx + 1, cy + 2, { width: sw - 2, align: subCols[i].align, lineBreak: false });
+            doc.text(fit(v, sw - 2 * pad), sx + pad, cy + 2, { width: sw - 2 * pad, align: subCols[i].align, lineBreak: false });
             sx += sw;
           });
           cy += rowH;
@@ -1327,6 +1345,7 @@ router.post('/run-order', requireAuth, async (req, res) => {
 
     // Athlete count at bottom
     doc.moveDown(1);
+    doc.x = lastColX;
     doc.fontSize(7).fillColor('#666')
       .text(`Male = ${sorted.filter(a => (a.gender||'').toUpperCase() === 'M').length}, Female = ${sorted.filter(a => (a.gender||'').toUpperCase() === 'F').length}`,
         { align: 'left' });

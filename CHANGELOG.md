@@ -114,6 +114,19 @@ sync, scoring or venue change. The version was left at v2.8.05 on purpose, with 
 GitHub Release, so that venue servers are not offered an update before the January 2 competition.
 Harness: new `v2805b`; the `v2701` comparison with v2.7.00 expects these two differences only.
 
+**2026-12-30 — Run Order (Single Space) PDF uses the full page width (no version change).** Three
+changes to the `POST /api/pdf/run-order` route in `server/routes/pdf.js`, which also prints the
+Start List (David, 2026-12-30): (1) the report uses one column when the field fits (1 to 54
+athletes, larger type, full names and clubs), two when it does not, and three only when needed,
+in place of always reserving three; (2) one line per athlete: text too wide for its cell is
+shortened with an ellipsis and never wraps (the fit is checked with pdfkit's own wrapper, because
+the whole-string width alone still let a few lines wrap); (3) every column starts at the top of
+the page. Before, each column started where the last one ended, so 55 or more athletes ran to
+dozens of pages (60 athletes printed 26). The order, bibs, groups, headings and totals do not
+change; the "Male = n, Female = n" line now sits at the left edge of the last column. Only this
+report is affected. The version was left at v2.8.05 on purpose, with no tag and no GitHub Release.
+Harness: new `v2805c`; the `v2701` comparison with v2.7.00 expects this layout.
+
 ---
 
 ## v2.8.04 Feature Notes
